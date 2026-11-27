@@ -1,5 +1,4 @@
-"""Request / response shapes. FastAPI turns these into the OpenAPI docs at /docs,
-which is also the contract your React code is written against."""
+
 from __future__ import annotations
 
 from typing import Literal

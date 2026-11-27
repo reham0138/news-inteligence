@@ -1,18 +1,11 @@
 """
-Article summary agent: a small tool-using loop (same pattern as your Reham_Mayea_Examples_3 notebook).
+Article summary agent: a small tool-using loop.
 
     LOOK tools  get_article_overview, classify_article, find_related_articles
     ACT tools   extract_key_points, write_summary, save_summary
 
 The LLM decides which tools to call, in what order, and when to stop. Our code controls what the
 tools can do and the stop conditions (save_summary / max steps / token budget).
-
-Differences from the notebook, because this runs inside a web server:
-  * all state lives in a per-request `_Run` object (no module-level globals, so concurrent
-    requests can't mix their results);
-  * tokens spent *inside* the tools (the summarising LLM calls) count towards the budget too;
-  * the article is passed to the tools' LLM calls inside <article> tags with an instruction to treat
-    it as data, and the agent loop itself only ever sees a 300-character preview.
 """
 from __future__ import annotations
 
@@ -149,7 +142,7 @@ class _Run:
         self.summary: str | None = None
         self.saved = False
 
-    # ---------------------------------------------------------------- helpers
+    #helpers
     def _classify(self):
         if self._classification is None:
             self._classification = self.agent.engine.classify(self.text, top_k=3)
@@ -172,9 +165,19 @@ class _Run:
             max_tokens=max_tokens,
         )
         self.tokens += _tokens(resp)
-        return json.loads(_strip_think(resp.choices[0].message.content))
 
-    # ------------------------------------------------------------------ tools
+        raw_content = resp.choices[0].message.content or ""
+        cleaned_content = _strip_think(raw_content)
+
+        log.error(
+        "LLM structured response | model=%s | finish_reason=%s | content=%r",
+        self.agent.model,
+        getattr(resp.choices[0], "finish_reason", None),
+        raw_content[:1500],
+        )
+
+        return json.loads(cleaned_content)
+    #tools
     def get_article_overview(self) -> dict:
         n = word_count(self.text)
         return {
@@ -258,7 +261,7 @@ class _Run:
         self.saved = True
         return "Saved the summary"
 
-    # ----------------------------------------------------------------- runner
+    
     def run_tool(self, call: Any) -> Any:
         name = call.function.name
         try:
@@ -286,7 +289,7 @@ class SummaryAgent:
     def __init__(self, engine: Engine, client: Any, model: str, max_steps: int = 12,
                  token_budget: int = 40000):
         self.engine = engine
-        self.client = client          # anything with .chat.completions.create(...) (huggingface_hub.InferenceClient)
+        self.client = client         
         self.model = model
         self.max_steps = max_steps
         self.token_budget = token_budget
@@ -302,7 +305,7 @@ class SummaryAgent:
         try:
             run.extract_key_points(count=6)
         except Exception:
-            # Fact extraction is an aid, not a reason to lose the article-level summary.
+            
             log.exception("key-point extraction failed; continuing with the original article")
 
         run.trace.append({
@@ -330,8 +333,7 @@ class SummaryAgent:
         try:
             for step in range(1, self.max_steps + 1):
                 run.step = step
-                # Ollama supports tool definitions, but its OpenAI-compatible endpoint does not
-                # support the OpenAI `tool_choice` parameter. Let the model choose naturally.
+
                 resp = self.client.chat.completions.create(
                     model=self.model, messages=messages, tools=TOOLS, max_tokens=1000,
                 )
@@ -339,8 +341,7 @@ class SummaryAgent:
                 msg = resp.choices[0].message
                 calls = msg.tool_calls or []
                 if not calls:
-                    # Small local models sometimes return plain text instead of a tool call.
-                    # Use the same fact-first structured fallback as providers without tool support.
+
                     stop_reason = self._run_no_tools_fallback(run, length, step)
                     break
 
@@ -373,9 +374,7 @@ class SummaryAgent:
         except Exception as e:
             error_text = str(e).lower()
             if "does not support tools" in error_text or "does not support tool calling" in error_text:
-                # Some local models (for example, Gemma 3 1B in Ollama) do not implement
-                # tool calling. Retry with the same structured-output summary path used by
-                # write_summary, but without sending any tool definitions to the model.
+
                 log.info("Model %s does not support tool calling; using direct summary fallback.", self.model)
                 try:
                     stop_reason = self._run_no_tools_fallback(run, length, run.step)

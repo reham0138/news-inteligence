@@ -1,5 +1,4 @@
 """
-The whole inference pipeline in one object, loaded once at start-up.
 
     text -> clean -> embed (BGE) -> classifier probabilities
                           \\-> cosine search over the corpus index
@@ -53,7 +52,7 @@ class Engine:
         self.embedder = embedder
         self._load_artifacts()
 
-    # ------------------------------------------------------------------ loading
+    #loading
     def _load_artifacts(self) -> None:
         s = self.settings
         check_artifacts(s)
@@ -81,7 +80,7 @@ class Engine:
         if len(self.corpus) != len(self.index):
             raise RuntimeError("corpus.csv and corpus_embeddings.npy have different row counts.")
 
-    # --------------------------------------------------------------- public API
+    #public API
     @property
     def corpus_size(self) -> int:
         return len(self.index)

@@ -1,4 +1,4 @@
-"""FastAPI app. Run with:  uvicorn app.main:app --port 8000"""
+"""FastAPI app"""
 from __future__ import annotations
 
 import logging
@@ -20,11 +20,7 @@ from .text import word_count
 log = logging.getLogger("news-api")
 
 
-# --- Which LLM runs the summary agent ---------------------------------------------------------
-# Default: a local Ollama server (no account, no credits, nothing to configure).
-#   LOCAL_LLM_MODEL   model name exactly as `ollama list` shows it   (default: qwen3:0.6b)
-#   LOCAL_LLM_URL     Ollama's OpenAI-compatible address              (default: http://localhost:11434/v1)
-# Optional remote provider (not required): set LLM_PROVIDER=huggingface and HF_API_KEY=hf_...
+
 def _provider() -> str:
     return os.getenv("LLM_PROVIDER", "ollama").strip().lower()
 
@@ -167,6 +163,5 @@ def create_app(
     return app
 
 
-# Module-level app for `uvicorn app.main:app`. Importing this module does NOT load the model;
-# that happens in the lifespan hook when the server starts.
+
 app = create_app()

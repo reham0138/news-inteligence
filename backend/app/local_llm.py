@@ -1,7 +1,4 @@
 """Minimal chat client for a local OpenAI-compatible server (Ollama). Standard library only.
-
-It offers just `client.chat.completions.create(...)`, which is all app/agent.py uses,
-and returns objects with the same attribute access (resp.choices[0].message.tool_calls, ...).
 """
 import json
 import urllib.error

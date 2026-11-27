@@ -1,7 +1,7 @@
 """Text helpers shared by training and serving, so both always clean text identically."""
 import re
 
-# Notebook section 6: raw dataset labels -> the 14 classes the classifier predicts.
+
 CATEGORY_MAP = {
     "crime, law and justice": "crime",
     "arts, culture, entertainment and media": "arts_entertainment",
