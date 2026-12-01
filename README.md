@@ -1,28 +1,27 @@
-# News Intelligence
+<div align="center">
 
-**An AI-assisted newsroom for article classification, semantic discovery, and fact-aware summaries.**
+<h1>News Intelligence</h1>
 
-[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![FastAPI](https://img.shields.io/badge/API-FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-[![React](https://img.shields.io/badge/Frontend-React%2019-61DAFB?logo=react&logoColor=111827)](https://react.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-7-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+<p>Classify news, discover related stories, and create fact-aware summaries.</p>
 
-News Intelligence is a local-first web application for exploring English-language news. It predicts an article's topic, finds semantically related stories in a local corpus, and can prepare a draft summary with a separate LLM agent.
+<p>
+  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python 3.10+" /></a>
+  <a href="https://fastapi.tiangolo.com/"><img src="https://img.shields.io/badge/API-FastAPI-009688?logo=fastapi&logoColor=white" alt="FastAPI" /></a>
+  <a href="https://react.dev/"><img src="https://img.shields.io/badge/Frontend-React%2019-61DAFB?logo=react&logoColor=111827" alt="React 19" /></a>
+  <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-7-3178C6?logo=typescript&logoColor=white" alt="TypeScript 7" /></a>
+</p>
 
-> **Before starting the backend:** trained model and corpus artifacts are not included in Git. The files `model_bundle.joblib`, `corpus_embeddings.npy`, and `corpus.csv` must be available in `backend/artifacts/`. See [Model artifacts](#model-artifacts) for details.
+<p>
+  <a href="#features">Features</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#getting-started">Getting started</a> ·
+  <a href="#api">API</a> ·
+  <a href="#tests">Tests</a>
+</p>
 
-## Contents
+</div>
 
-- [Features](#features)
-- [How it works](#how-it-works)
-- [Technology](#technology)
-- [Getting started](#getting-started)
-- [Model artifacts](#model-artifacts)
-- [API](#api)
-- [Configuration](#configuration)
-- [Tests](#tests)
-- [Limitations](#limitations)
-- [License](#license)
+> **Model files required:** the trained classifier and corpus index are not included in Git. Add `model_bundle.joblib`, `corpus_embeddings.npy`, and `corpus.csv` to `backend/artifacts/` before starting the API. See [Model artifacts](#model-artifacts).
 
 ## Features
 
@@ -270,5 +269,3 @@ These tests verify application behavior and API contracts. They do not measure r
 ## License
 
 No license has been specified. Until a license is added, this repository should not be assumed to grant permission to reuse or redistribute its contents.
-#   n e w s - i n t e l i g e n c e  
- 
