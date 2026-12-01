@@ -1,299 +1,274 @@
 # News Intelligence
 
-**An AI-powered news analysis system** that classifies articles, retrieves semantically related stories, searches a news corpus, and generates fact-aware summaries through a local LLM agent.
+**An AI-assisted newsroom for article classification, semantic discovery, and fact-aware summaries.**
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/API-FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![React](https://img.shields.io/badge/Frontend-React%2019-61DAFB?logo=react&logoColor=111827)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-7-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![License](https://img.shields.io/badge/License-not%20specified-lightgrey)](#)
 
----
+News Intelligence is a local-first web application for exploring English-language news. It predicts an article's topic, finds semantically related stories in a local corpus, and can prepare a draft summary with a separate LLM agent.
 
-## Overview
+> **Before starting the backend:** trained model and corpus artifacts are not included in Git. The files `model_bundle.joblib`, `corpus_embeddings.npy`, and `corpus.csv` must be available in `backend/artifacts/`. See [Model artifacts](#model-artifacts) for details.
 
-News Intelligence combines **supervised text classification**, **dense semantic retrieval**, and **LLM-based agentic summarization** in one application.
+## Contents
 
-Given a news article, the system can:
+- [Features](#features)
+- [How it works](#how-it-works)
+- [Technology](#technology)
+- [Getting started](#getting-started)
+- [Model artifacts](#model-artifacts)
+- [API](#api)
+- [Configuration](#configuration)
+- [Tests](#tests)
+- [Limitations](#limitations)
+- [License](#license)
 
-- Predict its topic across **14 news categories**, with calibrated class probabilities and a confidence indicator.
-- Retrieve semantically similar articles from an indexed corpus using cosine similarity.
-- Run classification and retrieval together through a single analysis request and a shared embedding.
-- Search the corpus using a natural-language query, optionally filtered by category.
-- Generate a headline, key points, and a length-controlled summary using a tool-using agent backed by a local Ollama model.
+## Features
 
-The core ML pipeline does not rely on a generative model to classify articles. It uses BGE sentence embeddings and a calibrated LinearSVC classifier. The LLM is a separate component used for summarization.
+- **Classify articles:** predict one of 14 news categories and return class probabilities.
+- **Find related coverage:** rank articles from the local corpus by semantic similarity.
+- **Search by meaning:** search the corpus with a natural-language query and optional category filter.
+- **Generate a briefing:** use an Ollama-backed agent to produce a headline, key points, and a summary.
+- **Review results:** explore confidence, related stories, and model metadata in a responsive React interface.
 
-## AI architecture
+Classification and retrieval run without a generative LLM. Ollama is only needed for the summarization feature.
+
+## How it works
 
 ```mermaid
-flowchart TD
-    A[News article / search query] --> B[Text cleaning]
-    B --> C[BGE-large sentence embeddings]
+flowchart LR
+    A[Article or query] --> B[Text cleaning]
+    B --> C[BGE-large embeddings]
     C --> D[Calibrated LinearSVC]
-    C --> E[Cosine similarity retrieval]
-    D --> F[Category + probabilities]
+    C --> E[Cosine-similarity retrieval]
+    D --> F[Predictions]
     E --> G[Related articles]
-    F --> H[FastAPI response]
+    F --> H[FastAPI]
     G --> H
-    A --> I[Summary Agent]
-    I --> J[Agent tools]
-    J --> D
-    J --> E
-    J --> K[Local Ollama LLM]
-    K --> L[Key points + headline + summary]
-    L --> H
-    H --> M[React interface]
+    A --> I[Summary agent]
+    I --> J[Ollama LLM]
+    J --> H
+    H --> K[React interface]
 ```
 
-The classifier, retrieval engine, and summary agent are separate services inside the backend. The React application consumes them through a typed API client.
+### Classification and retrieval
 
-For implementation details, see [Architecture](docs/ARCHITECTURE.md) and [Model Card](docs/MODEL_CARD.md).
+The backend encodes article text with `BAAI/bge-large-en-v1.5` and passes the resulting 1,024-dimensional vector to a `CalibratedClassifierCV` model built around `LinearSVC`. The same normalized vector can be reused for similarity retrieval, avoiding a second embedding pass during article analysis.
 
-## Technical highlights
+Similarity search ranks the normalized corpus vectors by cosine similarity. It is retrieval from the project's local index, not live news search or a generated answer.
 
-### 1. Embedding-based news classification
+### Summarization
 
-- **Embedding model:** `BAAI/bge-large-en-v1.5` (1,024-dimensional vectors).
-- **Classifier:** `CalibratedClassifierCV(LinearSVC)`, with `class_weight="balanced"`, sigmoid calibration, and 3-fold calibration CV.
-- **Output:** top-k category predictions with probabilities.
-- **Confidence handling:** the API marks a prediction as confident when its top probability is at least `0.50`; this is a configurable threshold, not a guarantee of correctness.
-- **Input handling:** shared text cleaning between training and inference; minimum input length is 20 words, with a reliability warning for articles shorter than the recommended 200 words.
+The summary agent coordinates article inspection, classification, related-story lookup, key-point extraction, and summary writing. Backend code validates tool calls and enforces per-request step and token limits. If the selected model does not support tool calling, the agent has a structured-output fallback.
 
-The production classifier was selected after comparing several approaches in the accompanying model-development work. The notebook comparison reported a **macro F1 of 0.792 on validation** and **0.797 on the held-out test set**; 5-fold CV macro F1 was **0.793 ± 0.008**. These are experiment results, not a promise that every retraining run will reproduce the same scores. The training script writes fresh evaluation metrics to the artifact bundle.
+The default local model is `qwen3:0.6b`, served by Ollama. `gemma3:1b` is another tested option. Summaries are drafts and should be checked against the source article.
 
-### 2. Semantic retrieval
+### Reported model evaluation
 
-The same BGE embedding space powers related-article retrieval and search:
+The model-development comparison reported a validation macro F1 of **0.792**, a held-out test macro F1 of **0.797**, and 5-fold cross-validation macro F1 of **0.793 ± 0.008**. These are results from that experiment, not a guarantee for other datasets or retraining runs. The training script computes fresh evaluation metrics when run.
 
-- Corpus vectors are L2-normalized and stored as a dense NumPy matrix.
-- Cosine similarity is computed efficiently as a matrix-vector dot product.
-- Classification and related-article retrieval reuse the same article embedding in `/analyze`.
-- Short search queries use BGE's query instruction, while article embeddings follow the exact preprocessing used during classifier training.
-- Retrieval can be filtered by predicted category and/or a minimum similarity threshold.
+For model details, categories, evaluation context, and intended use, see the [Model Card](docs/MODEL_CARD.md). For component boundaries and request flows, see [System Architecture](docs/ARCHITECTURE.md).
 
-This is **semantic retrieval**, not keyword matching or a generative answer.
+## Technology
 
-### 3. Tool-using summarization agent
-
-The summarization component is an agent loop, not a single prompt that returns a block of text.
-
-It has tools for:
-
-| Tool | Role | Responsibility |
-|---|---|---|
-| `get_article_overview` | LOOK | Inspect word count and article preview |
-| `classify_article` | LOOK | Reuse the trained classifier |
-| `find_related_articles` | LOOK | Retrieve related corpus items |
-| `extract_key_points` | ACT | Extract structured, source-grounded facts |
-| `write_summary` | ACT | Produce a headline and requested summary length |
-| `save_summary` | ACT | Mark a completed result |
-
-The LLM chooses the tool sequence, while backend code enforces tool validation, per-request state, maximum steps, and a token budget. Structured JSON output is used for key-point extraction and summary generation. The prompts explicitly preserve names, figures, units, time periods, attribution, and uncertainty, and instruct the model not to invent unsupported causal claims.
-
-If a model does not support tool calling, the agent uses a direct structured-output fallback with the same fact-first sequence. The API returns a trace for inspection; the frontend presents the result with a simple loading state rather than exposing internal agent steps.
-
-**Default LLM:** `qwen3:0.6b` through local Ollama.  
-**Alternative tested in the project:** `gemma3:1b`.
-
-No hosted LLM API key is required for the default setup.
-
-## Technology stack
-
-| Layer | Technologies |
+| Area | Technologies |
 |---|---|
-| ML / NLP | Python, Sentence Transformers, BGE-large, scikit-learn, NumPy, pandas |
-| Classification | LinearSVC + sigmoid probability calibration |
-| Retrieval | Dense vector index, cosine similarity |
-| Summarization | Tool-using LLM agent, Ollama, structured JSON output |
-| Backend | FastAPI, Pydantic, Uvicorn |
 | Frontend | React 19, TypeScript, Vite, Tailwind CSS v4 |
-
-## Repository structure
-
-```text
-.
-├── backend/
-│   ├── app/
-│   │   ├── agent.py          # Tool-using summary agent and fallback
-│   │   ├── config.py         # Runtime configuration
-│   │   ├── embedder.py       # BGE embedding adapter
-│   │   ├── engine.py         # Classification and retrieval inference
-│   │   ├── local_llm.py      # Ollama-compatible chat client
-│   │   ├── main.py           # FastAPI application and endpoints
-│   │   ├── schemas.py        # Request / response validation
-│   │   └── text.py           # Shared text cleaning and category mapping
-│   ├── training/
-│   │   └── train.py          # Evaluation, classifier training, artifact export
-│   ├── tests/                # API, agent, and local-LLM tests
-│   └── artifacts/             # Generated model and corpus files (not committed)
-├── docs/
-│   ├── ARCHITECTURE.md
-│   └── MODEL_CARD.md
-└── frontend/
-    ├── public/images/         # Category artwork
-    └── src/
-        ├── api.ts             # Typed API client
-        ├── hooks.ts           # Backend status and UI hooks
-        └── components/        # Article analysis, summary, search, and layout
-```
+| API | FastAPI, Pydantic, Uvicorn |
+| NLP | Sentence Transformers, `BAAI/bge-large-en-v1.5` |
+| Classification | scikit-learn, calibrated `LinearSVC` |
+| Retrieval | NumPy, normalized dense vectors, cosine similarity |
+| Summarization | Tool-using agent, Ollama, structured JSON output |
 
 ## Getting started
 
-### Prerequisites
+### Requirements
 
 - Python 3.10 or newer.
-- Node.js 20 or newer and npm.
-- [Ollama](https://ollama.com/) for local summarization.
-- The cleaned training CSV and its matching precomputed BGE embeddings if you need to regenerate the model artifacts.
+- Node.js `^20.19.0` or `>=22.12.0` and npm.
+- The [model artifacts](#model-artifacts) required by the backend.
+- Ollama is optional and is only required for article summaries.
 
-### 1. Clone the repository
+### 1. Install backend dependencies
 
-```bash
-git clone https://github.com/reham0138/news-classification-recommendation-summary.git
-cd news-classification-recommendation-summary
-```
+From the repository root, create and activate a virtual environment.
 
-### 2. Prepare the backend environment
-
-**Windows PowerShell:**
+**Windows PowerShell**
 
 ```powershell
 cd backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
 pip install -r requirements-dev.txt
 ```
 
-**macOS / Linux:**
+**macOS / Linux**
 
 ```bash
 cd backend
 python -m venv .venv
 source .venv/bin/activate
+python -m pip install --upgrade pip
 pip install -r requirements-dev.txt
 ```
 
-### 3. Prepare model artifacts
+### 2. Prepare model artifacts
 
-The generated model artifacts are intentionally excluded from Git. The training script expects:
+The backend checks for its artifacts during startup. If you have a compatible bundle and corpus index, place them in `backend/artifacts/`. Otherwise, see [Model artifacts](#model-artifacts) for the training inputs and command.
 
-- A cleaned CSV containing `title`, `content`, and `category` columns.
-- A matching `.npy` file containing BGE embeddings in the **same row order** as the CSV.
+On the first startup, Sentence Transformers may download `BAAI/bge-large-en-v1.5` if it is not already cached.
 
-The embedding file must be generated from that exact dataset with `BAAI/bge-large-en-v1.5`. The training script checks row alignment and normalizes vectors when needed.
+### 3. Start the backend
 
-From the `backend/` directory:
+In a terminal with the backend virtual environment activated:
 
 ```bash
-python -m training.train --data PATH/TO/final_data_V2.csv --embeddings PATH/TO/final_data_embeddings.npy
+cd backend
+python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-This creates `backend/artifacts/` containing:
+Wait for the API startup to finish, then visit:
 
-- `model_bundle.joblib` — calibrated classifier, classes, model metadata, and metrics.
-- `corpus_embeddings.npy` — normalized vectors used for retrieval.
-- `corpus.csv` — article metadata aligned with the vector index.
-- `metrics.json` — evaluation report.
+- Health check: <http://127.0.0.1:8000/health>
+- Interactive API documentation: <http://127.0.0.1:8000/docs>
 
-If you already have a compatible artifact bundle, place it in `backend/artifacts/` and skip retraining. The embedding model name used by the API must match the one recorded in the bundle.
+### 4. Start the frontend
 
-### 4. Configure and start Ollama
+Open a second terminal at the repository root:
 
-In a separate terminal:
+```bash
+cd frontend
+npm ci
+npm run dev -- --host 127.0.0.1
+```
+
+Open <http://127.0.0.1:5173>. Keep both development servers running while using the application.
+
+To use a different backend URL, copy `frontend/.env.example` to `frontend/.env` and set `VITE_API_URL`. For example:
+
+```env
+VITE_API_URL=http://127.0.0.1:8000
+```
+
+Restart the Vite development server after changing frontend environment variables. Never put model credentials or private API keys in frontend variables.
+
+### 5. Enable summaries (optional)
+
+Install and start [Ollama](https://ollama.com/), then download the default model:
 
 ```bash
 ollama pull qwen3:0.6b
 ollama serve
 ```
 
-If Ollama is already running as a background service, the `ollama serve` command is not needed.
+If Ollama is already running as a background service, the `ollama serve` command is not needed. Without a configured LLM provider, classification, retrieval, and corpus search remain available, but summarization does not.
 
-Optional alternative:
+## Model artifacts
 
-```bash
-ollama pull gemma3:1b
-```
+The generated serving artifacts are excluded from Git. The backend requires all three files below in `backend/artifacts/`:
 
-### 5. Start the backend
+| File | Purpose |
+|---|---|
+| `model_bundle.joblib` | Trained classifier, class labels, embedding metadata, and metrics |
+| `corpus_embeddings.npy` | Normalized vectors used for retrieval |
+| `corpus.csv` | Article IDs, titles, snippets, and categories aligned with the vectors |
 
-From `backend/`, with the virtual environment activated:
+To regenerate them, you need:
 
-```bash
-uvicorn app.main:app --reload --port 8000
-```
+1. A cleaned CSV with `title`, `content`, and `category` columns.
+2. A `.npy` embedding matrix generated with `BAAI/bge-large-en-v1.5` from that exact CSV in the same row order.
 
-The first startup downloads/loads `BAAI/bge-large-en-v1.5` if it is not cached. Once ready:
-
-- API health: http://localhost:8000/health
-- Interactive API docs: http://localhost:8000/docs
-
-### 6. Start the frontend
-
-Open a new terminal at the repository root:
+From the `backend/` directory, run:
 
 ```bash
-cd frontend
-npm install
-npm run dev
+python -m training.train \
+  --data "PATH/TO/cleaned_news.csv" \
+  --embeddings "PATH/TO/news_embeddings.npy"
 ```
 
-Open http://localhost:5173.
+The command evaluates the classifier and writes the serving files and metrics to `backend/artifacts/` by default. Use `--out` to choose another output directory or `--embedding-model` to record a different compatible model name. The embedding model configured for the API must match the one recorded in the bundle.
 
-To point the frontend at another backend URL, copy `frontend/.env.example` to `.env` and set:
+## API
 
-```env
-VITE_API_URL=http://localhost:8000
-```
+The API uses `/api/v1` for versioned application endpoints. Article classification and analysis require at least 20 words; articles shorter than the recommended 200 words receive a reliability warning.
 
-Only the backend should contain model/provider configuration. Do not put private API keys in frontend environment variables.
-
-## API reference
-
-Base path: `/api/v1`
-
-| Method | Endpoint | Purpose |
+| Method | Endpoint | Description |
 |---|---|---|
-| `POST` | `/classify` | Return top-k category predictions and confidence |
-| `POST` | `/analyze` | Classify an article and retrieve similar articles in one embedding pass |
-| `POST` | `/search` | Search the corpus using a semantic query |
-| `POST` | `/summarize` | Run the LLM summary agent |
-| `GET` | `/meta` | Return categories, model metadata, corpus size, and metrics |
-| `GET` | `/health` | Report whether the backend engine is ready |
+| `GET` | `/health` | Report whether the inference engine is ready |
+| `GET` | `/api/v1/meta` | Return categories, model metadata, corpus size, and metrics |
+| `POST` | `/api/v1/classify` | Classify an article and return top category predictions |
+| `POST` | `/api/v1/analyze` | Classify an article and retrieve similar stories |
+| `POST` | `/api/v1/search` | Search the corpus by semantic similarity |
+| `POST` | `/api/v1/summarize` | Generate a headline, key points, and summary |
 
-Open `/docs` while the backend is running for the complete request and response schemas.
+Request and response schemas are available in the interactive [API documentation](http://127.0.0.1:8000/docs) while the backend is running.
 
-## Frontend
+## Configuration
 
-The frontend is a lightweight React single-page interface. Users paste an article once, run classification and related-story analysis, request a summary, or search the indexed corpus. It includes category-aware article cards, probability indicators, dark mode, and responsive layouts. The AI logic remains in the Python backend; the frontend is responsible for interaction and presentation.
+Backend settings can be overridden with environment variables. The frontend only needs `VITE_API_URL`.
+
+| Variable | Default | Description |
+|---|---|---|
+| `ARTIFACTS_DIR` | `backend/artifacts` | Directory containing the model and corpus files |
+| `EMBEDDING_MODEL` | `BAAI/bge-large-en-v1.5` | Sentence embedding model used at inference |
+| `MIN_WORDS` | `20` | Minimum article length for classification and analysis |
+| `RECOMMENDED_WORDS` | `200` | Length below which the API returns a reliability warning |
+| `CONFIDENCE_THRESHOLD` | `0.50` | Threshold used for the prediction confidence flag |
+| `CORS_ORIGINS` | `localhost` and `127.0.0.1` on ports `5173` and `3000` | Comma-separated browser origins allowed by the API |
+| `LLM_PROVIDER` | `ollama` | Summary provider (`ollama` or `huggingface`) |
+| `LOCAL_LLM_URL` | `http://localhost:11434/v1` | OpenAI-compatible local Ollama endpoint |
+| `LOCAL_LLM_MODEL` | `qwen3:0.6b` | Model name sent to the local provider |
+| `HF_API_KEY` | unset | Optional credential when using the Hugging Face provider |
+
+`VITE_API_URL` is public browser configuration; it must not contain secrets.
 
 ## Tests
 
-From `backend/` with the development dependencies installed:
+Backend tests use fake embeddings and scripted LLM responses. From `backend/` with development dependencies installed:
 
 ```bash
 pytest
 ```
 
-The tests use fake embeddings and scripted LLM/Ollama responses. They cover API contracts, validation, classification/retrieval behavior, agent tool execution, fallback paths, token/step limits, and local-client integration. They **do not measure real LLM summary quality** or replace an end-to-end test with the trained artifacts and actual Ollama models.
-
-Frontend checks:
+Frontend checks from `frontend/`:
 
 ```bash
-cd frontend
 npm run typecheck
 npm run build
 ```
 
+These tests verify application behavior and API contracts. They do not measure real-world summary quality or replace an end-to-end evaluation with the production artifacts and an actual Ollama model.
+
+## Repository layout
+
+```text
+.
+├── backend/
+│   ├── app/                 # FastAPI app, inference engine, embeddings, and summary agent
+│   ├── artifacts/           # Local generated model and corpus files (git-ignored)
+│   ├── tests/               # API, agent, and local-LLM tests
+│   └── training/            # Classifier evaluation and artifact export
+├── docs/
+│   ├── ARCHITECTURE.md
+│   └── MODEL_CARD.md
+└── frontend/
+    ├── public/images/       # Category artwork
+    └── src/                 # React application and typed API client
+```
+
 ## Limitations
 
-- Classification quality depends on the training corpus, its category balance, and how representative it is of new articles.
-- The confidence flag is based on a configurable probability threshold; it is not a calibrated guarantee that a prediction is correct in every domain.
-- Similarity scores measure embedding-space proximity, not factual agreement or source reliability.
-- Summary quality depends on the selected local LLM. Always verify important names, numbers, dates, and claims against the original article.
-- The default BGE model is relatively large; the first startup requires a model download and sufficient memory.
-- The application currently uses a local corpus index. It does not continuously ingest live news.
+- The classifier is designed for English-language news and may perform worse on other languages, domains, or emerging topics.
+- A confidence probability or threshold is not a guarantee that a prediction is correct.
+- Similarity indicates embedding-space proximity, not factual agreement or source credibility.
+- The corpus is local and static; the application does not ingest live news.
+- LLM-generated summaries can omit context or introduce errors. Verify names, numbers, dates, attribution, and claims against the source.
+- The BGE model is comparatively large; its first download and load may take time and require sufficient memory.
 
 ## License
 
-No license has been specified yet. Until one is added, the repository should not be assumed to grant permissions for reuse or redistribution.
+No license has been specified. Until a license is added, this repository should not be assumed to grant permission to reuse or redistribute its contents.
+#   n e w s - i n t e l i g e n c e  
+ 
