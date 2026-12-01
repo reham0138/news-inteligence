@@ -1,4 +1,4 @@
-"""Text helpers shared by training and serving, so both always clean text identically."""
+"""Text normalization helpers shared by training and inference."""
 import re
 
 
@@ -28,7 +28,7 @@ CATEGORY_MAP = {
 
 
 def clean_text(text: str) -> str:
-    """Notebook section 3: strip HTML tags, collapse whitespace."""
+    """Remove HTML tags and collapse repeated whitespace."""
     text = re.sub(r"<.*?>", " ", text)
     text = re.sub(r"\s+", " ", text)
     return text.strip()

@@ -1,5 +1,4 @@
-"""Smoke tests on synthetic data: they check the plumbing (train -> bundle -> API), not model quality.
-No internet or BGE model needed: a fake embedder stands in for it."""
+"""Synthetic fixtures for testing training and inference without external models."""
 import hashlib
 import sys
 from pathlib import Path
@@ -10,11 +9,11 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app.config import Settings  # noqa: E402
-from app.engine import Engine  # noqa: E402
+from app.config import Settings  # noqa: E402  # Path setup above must run before local imports.
+from app.engine import Engine  # noqa: E402  # Path setup above must run before local imports.
 
 DIM = 64
-# one raw label per output class, so the label-mapping step is exercised too
+# Include source labels so the tests cover category normalization.
 RAW_LABELS = {
     "sports": "sports", "business": "business", "technology": "technology",
     "health": "health", "politics": "politics", "weather": "weather",
@@ -28,7 +27,7 @@ def _centroid(word: str) -> np.ndarray:
 
 
 class FakeEmbedder:
-    """Maps text to the centroid of whichever category words it contains (+ tiny noise)."""
+    """Encode text near the weighted centroid of its category terms."""
 
     def encode(self, texts):
         out = []

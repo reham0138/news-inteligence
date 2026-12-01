@@ -1,4 +1,4 @@
-// Fictional articles for the "Try an example" buttons (~200+ words each).
+// Sample stories used by the article example buttons.
 export interface Example { id: string; label: string; text: string }
 
 export const EXAMPLES: Example[] = [

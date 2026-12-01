@@ -1,5 +1,4 @@
-"""Minimal chat client for a local OpenAI-compatible server (Ollama). Standard library only.
-"""
+"""HTTP client for an OpenAI-compatible local chat server."""
 import json
 import urllib.error
 import urllib.request
@@ -35,5 +34,6 @@ class LocalChatClient:
         except urllib.error.URLError as e:
             raise RuntimeError(f"Cannot reach the LLM server at {self.base_url}: {e.reason}") from None
         for choice in data.get("choices", []):
-            choice.get("message", {}).setdefault("tool_calls", None)  # the agent reads this attribute
+            # Keep the response shape consistent for the summary agent.
+            choice.get("message", {}).setdefault("tool_calls", None)
         return _ns(data)

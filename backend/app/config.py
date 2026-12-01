@@ -1,4 +1,4 @@
-"""Central configuration. Every value can be overridden with an environment variable."""
+"""Environment-backed settings for the API and summary agent."""
 from __future__ import annotations
 
 import os
@@ -27,17 +27,21 @@ class Settings:
     confidence_threshold: float = float(os.getenv("CONFIDENCE_THRESHOLD", "0.50"))
 
 
-    min_words: int = int(os.getenv("MIN_WORDS", "20"))          # reject shorter text
-    recommended_words: int = int(os.getenv("RECOMMENDED_WORDS", "200"))  # warn below this
+    min_words: int = int(os.getenv("MIN_WORDS", "20"))          # Reject article text below this length.
+    recommended_words: int = int(os.getenv("RECOMMENDED_WORDS", "200"))  # Warn when articles are shorter.
 
-    # Browser origins allowed to call the API (Vite = 5173, Create React App = 3000).
+    # Allow the local origins used by Vite and Create React App.
     cors_origins: list[str] = field(
         default_factory=lambda: _split(
-            os.getenv("CORS_ORIGINS", "http://localhost:5173,http://localhost:3000")
+            os.getenv(
+                "CORS_ORIGINS",
+                "http://localhost:5173,http://127.0.0.1:5173,"
+                "http://localhost:3000,http://127.0.0.1:3000",
+            )
         )
     )
 
-    # Summary agent
+    # Settings for summary generation.
     hf_api_key: str | None = field(default_factory=lambda: os.getenv("HF_API_KEY") or None, repr=False)
     llm_model: str = os.getenv("LLM_MODEL", "Qwen/Qwen3-32B")
     agent_max_steps: int = int(os.getenv("AGENT_MAX_STEPS", "12"))

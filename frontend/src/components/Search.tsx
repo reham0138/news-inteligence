@@ -9,7 +9,7 @@ const SUGGESTIONS = ["interest rate decision", "wildfire evacuation", "new vacci
 
 export default function Search({ meta }: { meta: Meta | null }) {
   const [query, setQuery] = useState("");
-  const [asked, setAsked] = useState(""); // the query the visible results belong to
+  const [asked, setAsked] = useState(""); // Keep track of the query used for the current results.
   const [category, setCategory] = useState<string | null>(null);
   const { state, run, busy } = useRequest<SearchResponse>("search");
 

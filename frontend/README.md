@@ -6,19 +6,19 @@ The frontend is intentionally a thin presentation layer: classification, embeddi
 
 ## Run locally
 
-Prerequisites: Node.js 20+ and a running backend at `http://localhost:8000`.
+Prerequisites: Node.js `^20.19.0` or `>=22.12.0` and a running backend at `http://127.0.0.1:8000`.
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open http://localhost:5173.
+Open http://127.0.0.1:5173.
 
 To use a different backend URL, copy `.env.example` to `.env` and update:
 
 ```env
-VITE_API_URL=http://localhost:8000
+VITE_API_URL=http://127.0.0.1:8000
 ```
 
 Never put model credentials or private API keys in frontend environment variables.

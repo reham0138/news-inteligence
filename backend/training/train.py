@@ -1,20 +1,12 @@
-"""
-Train the production classifier and export everything the API needs.
+"""Train the news classifier and export the files used by the API.
 
-    python -m training.train \
-        --data ../../final_data_V2.csv \
-        --embeddings ../../final_data_embeddings.npy
+The CSV must contain title, content, and category columns. Its matching embedding
+matrix must use the same row order. By default, outputs are saved to ../artifacts:
 
-Recipe = the winner of the notebook comparison (section 7): LinearSVC with
-class_weight="balanced", sigmoid-calibrated (cv=3) so it outputs probabilities.
-The other algorithms (RandomForest, LogisticRegression, HistGradientBoosting, the voting
-ensemble) are not needed in production, so they are not trained here.
-
-Outputs (in --out, default ../artifacts):
-    model_bundle.joblib      classifier + class list + metrics + version info
-    corpus_embeddings.npy    float32 (N, 1024), L2-normalised, for similar-article search
-    corpus.csv               id, title, snippet, category (row i matches embeddings[i])
-    metrics.json             human-readable evaluation report
+    model_bundle.joblib      classifier, labels, and evaluation metadata
+    corpus_embeddings.npy    normalized article vectors
+    corpus.csv               article details aligned with the vectors
+    metrics.json             evaluation results
 """
 from __future__ import annotations
 
@@ -37,11 +29,11 @@ from app.text import CATEGORY_MAP
 
 RANDOM_STATE = 42
 SNIPPET_CHARS = 400
-CONFIDENCE_THRESHOLD = 0.50  # keep in sync with app.config.Settings.confidence_threshold
+CONFIDENCE_THRESHOLD = 0.50  # Keep this aligned with app.config.Settings.
 
 
 def make_classifier() -> CalibratedClassifierCV:
-    """The single production algorithm."""
+    """Build the calibrated classifier used by the API."""
     return CalibratedClassifierCV(
         LinearSVC(class_weight="balanced", max_iter=5000, C=1.0),
         method="sigmoid",
@@ -69,8 +61,7 @@ def load_inputs(data_path: Path, emb_path: Path) -> tuple[pd.DataFrame, np.ndarr
               f"{sorted(df.loc[unmapped, 'category'].astype(str).unique())}")
     df, emb = df[~unmapped].reset_index(drop=True), emb[~unmapped.values]
 
-    # The classifier is trained on these vectors, and the API will feed it vectors from
-    # `normalize_embeddings=True`. They must live on the same scale.
+    # Match the normalized vectors produced by the API's encoder.
     mean_norm = float(np.linalg.norm(emb, axis=1).mean())
     if abs(mean_norm - 1.0) > 0.01:
         print(f"NOTE: embeddings are not unit length (mean norm {mean_norm:.3f}); normalising them.")
@@ -86,7 +77,7 @@ def evaluate(X, y, X_val, y_val, X_test, y_test) -> dict:
         out[f"{name}_f1_macro"] = round(float(f1_score(ys, pred, average="macro")), 4)
         out[f"{name}_accuracy"] = round(float(accuracy_score(ys, pred)), 4)
 
-    # How much to trust the confidence flag: accuracy on the articles the API calls "confident".
+    # Measure accuracy for test articles above the confidence threshold.
     proba = model.predict_proba(X_test)
     top = proba.max(axis=1)
     pred = model.classes_[proba.argmax(axis=1)]
@@ -112,7 +103,7 @@ def main() -> None:
     y = df["category_norm"].to_numpy()
     print(f"{len(df)} articles, {len(set(y))} categories, embedding dim {emb.shape[1]}")
 
-    # Same split as the notebook: 70 / 15 / 15, stratified, seed 42.
+    # Create stratified 70/15/15 train, validation, and test splits.
     X_tr, X_tmp, y_tr, y_tmp = train_test_split(emb, y, test_size=0.30, random_state=RANDOM_STATE, stratify=y)
     X_val, X_te, y_val, y_te = train_test_split(X_tmp, y_tmp, test_size=0.50, random_state=RANDOM_STATE, stratify=y_tmp)
 
@@ -145,7 +136,7 @@ def main() -> None:
     }
     joblib.dump(bundle, args.out / "model_bundle.joblib", compress=3)
 
-    # Retrieval index: float32, unit length, so cosine similarity == dot product.
+    # Unit-normalized vectors let the search engine use dot products for cosine similarity.
     np.save(args.out / "corpus_embeddings.npy", emb.astype("float32"))
     corpus = pd.DataFrame({
         "id": np.arange(len(df)),

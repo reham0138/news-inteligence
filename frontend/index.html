@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..800;1,9..144,400..700&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
     <script>
-      // Apply the saved theme before first paint (no flash); otherwise follow the system.
+      // Set the theme before paint, using the system preference when none is saved.
       try {
         var t = localStorage.getItem("theme");
         if (!t) t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";

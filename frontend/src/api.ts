@@ -1,5 +1,5 @@
-// Typed client for the News Intelligence API. Types follow backend/app/schemas.py.
-export const API_URL = (import.meta.env.VITE_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
+// Request and response types for the versioned API.
+export const API_URL = (import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000").replace(/\/$/, "");
 
 export type SummaryLength = "one_sentence" | "short" | "detailed";
 
@@ -47,21 +47,20 @@ export interface SummarizeResponse {
 }
 export interface SearchResponse { results: SimilarArticle[] }
 
-/** status 0 = the request never reached the server (offline, CORS, backend still starting). */
+/** A status of 0 means the request did not reach the API. */
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 export const isAbort = (e: unknown) => e instanceof DOMException && e.name === "AbortError";
 
-// FastAPI sends `detail` as a string for errors the app raises, but as a list of
-// {msg, loc, ...} objects for schema validation (blank text, over-long text, short query).
+// Application errors return a message string; validation errors return field details.
 async function readDetail(res: Response): Promise<string> {
   try {
     const body = await res.json();
     const d = body?.detail;
     if (typeof d === "string") return d;
     if (Array.isArray(d)) return d.map((x) => String(x?.msg ?? x).replace(/^Value error, /, "")).join(" ");
-  } catch { /* not JSON */ }
+  } catch { /* Use the HTTP status when the response body is not JSON. */ }
   return res.statusText || `HTTP ${res.status}`;
 }
 
@@ -94,7 +93,7 @@ export const api = {
 
 export type ErrorContext = "analyze" | "summarize" | "search";
 
-// Server details (request ids, provider messages) are never shown on the page. They go to the console.
+// Keep provider details in the console and show a short message in the interface.
 function agentProblem(detail: string): string {
   const d = detail.toLowerCase();
   if (d.includes("cannot reach the llm server"))
@@ -108,7 +107,7 @@ function agentProblem(detail: string): string {
   return "The AI couldn’t write a summary this time. Please try again, or try a longer article.";
 }
 
-/** Plain-language message for any thrown error. */
+/** Format request errors for display in the interface. */
 export function friendlyError(e: unknown, ctx: ErrorContext): string {
   console.warn(`[news-intelligence] ${ctx} request failed:`, e);
   if (!(e instanceof ApiError)) return "Something unexpected went wrong. Please try again.";
@@ -116,6 +115,6 @@ export function friendlyError(e: unknown, ctx: ErrorContext): string {
   if (e.status === 503)
     return ctx === "summarize" ? "Summaries aren’t available right now. The AI model isn’t set up on the server." : "The model is still loading. Try again in a few seconds.";
   if (e.status === 502) return agentProblem(e.message);
-  if (e.status === 422) return e.message; // validation messages are written for people (e.g. "too short")
+  if (e.status === 422) return e.message; // Preserve the API's message for invalid input.
   return "The server had a problem with that request. Please try again.";
 }

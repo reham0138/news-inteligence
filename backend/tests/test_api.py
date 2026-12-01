@@ -32,7 +32,7 @@ def test_blank_text_rejected(client):
 
 
 def test_short_but_allowed_text_warns(client):
-    r = client.post("/api/v1/classify", json={"text": "sports " * 40})  # 40 words
+    r = client.post("/api/v1/classify", json={"text": "sports " * 40})  # Above the 20-word minimum.
     assert r.status_code == 200 and r.json()["warnings"]
 
 

@@ -3,8 +3,7 @@ import type { SimilarArticle } from "../api";
 import CategoryChip from "./CategoryChip";
 import { catStyle } from "../lib";
 
-// One stable editorial photo per category. Images are served by Unsplash;
-// no API key, search request, or per-article image matching is involved.
+// Reuse one editorial image for each category; no per-article lookup is needed.
 const CATEGORY_IMAGES: Record<string, string> = {
   crime: "https://images.unsplash.com/photo-1589829545856-d10d557cf95f?auto=format&fit=crop&w=900&q=80",
   lifestyle: "https://images.unsplash.com/photo-1511988617509-a57c8a288659?auto=format&fit=crop&w=900&q=80",

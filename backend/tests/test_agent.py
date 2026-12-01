@@ -1,4 +1,4 @@
-"""Agent tests with a scripted fake LLM: they check the loop, tools and stop conditions, not LLM quality."""
+"""Test summary-agent tools, limits, fallback behavior, and API responses."""
 import json
 from types import SimpleNamespace as NS
 
@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from app.agent import SummaryAgent
 from app.main import create_app
 
-ARTICLE = "sports match result " * 20  # 60 words; FakeEmbedder maps it to the 'sports' centroid
+ARTICLE = "sports match result " * 20  # Long enough for validation and mapped to the sports centroid.
 
 
 def call(name, _id=None, **args):
@@ -24,8 +24,7 @@ def plain(text="done", tokens=100):
 
 
 class FakeLLM:
-    """chat.completions.create: calls with `tools` pop the next scripted agent step;
-    structured tool calls (response_format) get canned JSON."""
+    """Return scripted tool calls and fixed JSON responses for agent tests."""
 
     def __init__(self, script, tool_tokens=50, boom_on=None, error_message="LLM unavailable"):
         self.script, self.tool_tokens, self.boom_on = list(script), tool_tokens, boom_on
@@ -60,27 +59,27 @@ def test_happy_path(engine):
     r = agent(engine, llm).run(ARTICLE)
     assert r.complete and r.stop_reason == "Saved the summary"
     assert (r.headline, r.summary) == ("A headline", "A summary.")
-    assert r.key_points == ["Point A.", "Point B."]          # blank point dropped, <think> stripped
+    assert r.key_points == ["Point A.", "Point B."]          # Empty points and reasoning tags are removed.
     assert r.category == "sports" and r.category_confident is True
     assert len(r.related) == 2 and all(x["category"] == "sports" for x in r.related)
     assert [t["tool"] for t in r.trace] == ["get_article_overview", "classify_article", "find_related_articles",
                                             "extract_key_points", "write_summary", "save_summary"]
     assert r.trace[0]["reason"] == "look" and "reason" not in r.trace[2]["args"]
-    assert r.tokens_used == 5 * 100 + 2 * 50                  # loop tokens + tool-internal LLM tokens
-    # the article reaches the tool prompts inside tags, flagged as untrusted; /no_think added for Qwen3
+    assert r.tokens_used == 5 * 100 + 2 * 50                  # Includes agent turns and structured LLM calls.
+    # Structured prompts mark the source article as untrusted input.
     tool_prompt = next(c for c in llm.calls if "tools" not in c)["messages"][0]["content"]
     assert all("tool_choice" not in c for c in llm.calls)
     assert "<article>" in tool_prompt and "untrusted" in tool_prompt and tool_prompt.endswith("/no_think")
-    # the agent loop never sees more than the 300-char preview
+    # The agent loop receives only the short article preview.
     loop_text = json.dumps([c["messages"] for c in llm.calls if "tools" in c])
     assert ARTICLE.strip() not in loop_text
 
 
 def test_recovers_from_tool_errors(engine):
     llm = FakeLLM([
-        step(call("save_summary", reason="too early")),                       # error: no summary yet
-        step(call("does_not_exist", reason="oops")),                          # unknown tool
-        step(call("write_summary", length="huge", reason="bad enum")),        # invalid argument
+        step(call("save_summary", reason="too early")),                       # Saving before writing is rejected.
+        step(call("does_not_exist", reason="oops")),                          # Unknown tools are rejected.
+        step(call("write_summary", length="huge", reason="bad enum")),        # Invalid summary lengths are rejected.
         step(call("write_summary", length="detailed", focus="results", reason="ok")),
         step(call("save_summary", reason="finish")),
     ])
@@ -98,7 +97,7 @@ def test_malformed_arguments_do_not_crash(engine):
 
 
 def test_max_steps_returns_partial(engine):
-    llm = FakeLLM([step(call("write_summary", length="short", reason="w"))] + [])  # then loops on overview
+    llm = FakeLLM([step(call("write_summary", length="short", reason="w"))])  # The script never saves the summary.
     r = agent(engine, llm, max_steps=3).run(ARTICLE)
     assert not r.complete and r.steps == 3 and r.stop_reason.startswith("Reached the maximum number of steps")
     assert r.summary == "A summary." and "draft" in r.stop_reason
@@ -130,7 +129,7 @@ def test_unsupported_tool_calling_uses_direct_summary_fallback(engine):
     assert [item["tool"] for item in r.trace] == ["extract_key_points", "write_summary", "save_summary"]
     assert r.trace[0]["args"] == {"count": 6}
     assert r.trace[1]["args"] == {"length": "one_sentence"}
-    assert "tools" in llm.calls[0]  # first attempt identifies the provider limitation
+    assert "tools" in llm.calls[0]  # The first request detects the provider's tool-calling limitation.
     assert all("tools" not in request for request in llm.calls[1:])
     assert len([request for request in llm.calls if "response_format" in request]) == 2
     summary_prompt = llm.calls[-1]["messages"][0]["content"]
@@ -150,7 +149,7 @@ def test_concurrent_runs_do_not_share_state(engine):
     assert r1.trace and r2.trace and r1.trace is not r2.trace
 
 
-# ------------------------------------------------------------------ endpoint
+# Endpoint tests
 def _client(engine, llm):
     return TestClient(create_app(engine=engine, llm_client=llm))
 
@@ -171,7 +170,7 @@ def test_endpoint_without_api_key(engine, monkeypatch):
     monkeypatch.delenv("HF_API_KEY", raising=False)
     with TestClient(create_app(engine=engine)) as c:
         assert c.post("/api/v1/summarize", json={"text": ARTICLE}).status_code == 503
-        assert c.post("/api/v1/classify", json={"text": ARTICLE}).status_code == 200  # rest still works
+        assert c.post("/api/v1/classify", json={"text": ARTICLE}).status_code == 200  # Classification stays available.
 
 
 def test_endpoint_502_when_nothing_produced(engine):

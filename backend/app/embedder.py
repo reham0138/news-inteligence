@@ -1,4 +1,4 @@
-"""Turns text into embedding vectors. The only place that touches the big BGE model."""
+"""Encode article text as normalized BGE vectors."""
 from __future__ import annotations
 
 import threading
@@ -9,19 +9,19 @@ import numpy as np
 
 class Embedder(Protocol):
     def encode(self, texts: list[str]) -> np.ndarray:
-        """Return float32 array of shape (len(texts), dim), L2-normalised."""
+        """Return one normalized float32 vector per input string."""
 
 
 class BgeEmbedder:
-    """SentenceTransformer wrapper. Loaded once at API start-up (takes ~10-30 s, ~1.3 GB)."""
+    """Load and manage the Sentence Transformers encoder used by the API."""
 
     def __init__(self, model_name: str):
-        # Imported here so tests and the training script don't need torch installed.
+        # Keep the optional inference dependency out of modules that only need the protocol.
         from sentence_transformers import SentenceTransformer
 
         self.model_name = model_name
         self._model = SentenceTransformer(model_name)
-        # A single shared model is not guaranteed thread-safe on every backend.
+        # Serialize access because model backends differ in their thread-safety.
         self._lock = threading.Lock()
 
     def encode(self, texts: list[str]) -> np.ndarray:

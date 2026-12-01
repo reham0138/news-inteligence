@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { Prediction } from "../api";
 import { catStyle, pct, prettyCategory } from "../lib";
 
-/** Bars grow from 0 on mount; remount (via `key`) to replay for a new result. */
+/** Animate the bars after mount; changing the key replays the animation. */
 export default function ProbabilityBars({ predictions }: { predictions: Prediction[] }) {
   const [shown, setShown] = useState(false);
   useEffect(() => { const id = requestAnimationFrame(() => setShown(true)); return () => cancelAnimationFrame(id); }, []);

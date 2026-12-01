@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 
-// Hue per category (colour only; the category list itself always comes from /meta).
+// Assign colors locally; the category list is loaded from the API.
 const HUES: Record<string, number> = {
   crime: 0, lifestyle: 335, disaster: 22, religion: 38, weather: 55, sports: 88, environment: 130,
   health: 160, science: 185, business: 208, technology: 235, education: 262, politics: 285,
@@ -9,7 +9,7 @@ const HUES: Record<string, number> = {
 export function hueOf(cat: string): number {
   if (cat in HUES) return HUES[cat];
   let h = 0;
-  for (const c of cat) h = (h * 31 + c.charCodeAt(0)) % 360; // unknown future category: stable fallback
+  for (const c of cat) h = (h * 31 + c.charCodeAt(0)) % 360; // Keep new category colors consistent.
   return h;
 }
 export const catStyle = (cat: string): CSSProperties => ({ ["--h" as string]: hueOf(cat) });
@@ -25,9 +25,9 @@ export const countWords = (t: string) => t.trim().split(/\s+/).filter(Boolean).l
 export const pct = (p: number) => `${Math.round(p * 1000) / 10}%`;
 export const fixed = (n: number | undefined, d = 3) => (typeof n === "number" ? n.toFixed(d) : "n/a");
 export const isLook = (tool: string) => /^(get_|classify_|find_)/.test(tool);
-export const MAX_CHARS = 30000; // backend limit (schemas.MAX_CHARS)
+export const MAX_CHARS = 30000; // Match schemas.MAX_CHARS in the backend.
 
-/** Agent stop reasons can carry raw error text; show a clean version. */
+/** Remove internal details from an agent stop reason before displaying it. */
 export function friendlyStop(reason: string): string {
   const r = reason.replace(/\.\s*Returning the unsaved draft summary\.?$/, "").trim();
   return /^error/i.test(r) ? "Error in the AI model" : r;

@@ -1,8 +1,4 @@
-"""
-
-    text -> clean -> embed (BGE) -> classifier probabilities
-                          \\-> cosine search over the corpus index
-"""
+"""Load the classifier and corpus index for article analysis and search."""
 from __future__ import annotations
 
 import warnings
@@ -38,7 +34,7 @@ class ArtifactsMissing(RuntimeError):
 
 
 def check_artifacts(s: Settings) -> None:
-    """Fail fast (before the slow embedding-model load) if training hasn't been run."""
+    """Check that the files required by the inference engine are present."""
     missing = [p.name for p in (s.bundle_path, s.embeddings_path, s.corpus_path) if not p.exists()]
     if missing:
         raise ArtifactsMissing(
@@ -52,7 +48,6 @@ class Engine:
         self.embedder = embedder
         self._load_artifacts()
 
-    #loading
     def _load_artifacts(self) -> None:
         s = self.settings
         check_artifacts(s)
@@ -74,13 +69,13 @@ class Engine:
         self.classes: list[str] = bundle["classes"]
 
         emb = np.load(s.embeddings_path).astype("float32")
-        emb /= np.linalg.norm(emb, axis=1, keepdims=True)  # defensive: dot product == cosine
+        # Normalize the index so dot products return cosine similarity.
+        emb /= np.linalg.norm(emb, axis=1, keepdims=True)
         self.index = emb
         self.corpus = pd.read_csv(s.corpus_path).fillna("")
         if len(self.corpus) != len(self.index):
             raise RuntimeError("corpus.csv and corpus_embeddings.npy have different row counts.")
 
-    #public API
     @property
     def corpus_size(self) -> int:
         return len(self.index)
@@ -95,8 +90,9 @@ class Engine:
         return []
 
     def classify(self, text: str, top_k: int = 3) -> tuple[list[Prediction], bool, np.ndarray]:
-        """Returns (top-k predictions, confident?, the embedding so callers can reuse it)."""
-        vec = self.embedder.encode([clean_text(text)])  # no prefix: same as the training corpus
+        """Return the top predictions, confidence flag, and article vector."""
+        # Article vectors use the same preprocessing as the training corpus.
+        vec = self.embedder.encode([clean_text(text)])
         proba = self.model.predict_proba(vec)[0]
         order = np.argsort(proba)[::-1][:top_k]
         preds = [Prediction(self.classes[i], float(proba[i])) for i in order]
@@ -129,6 +125,6 @@ class Engine:
         category: str | None = None,
         min_similarity: float | None = None,
     ) -> list[SimilarArticle]:
-        # Short query -> long article: BGE's official query instruction improves recall.
+        # The query prefix improves retrieval when a short query is matched to long articles.
         vec = self.embedder.encode([self.settings.query_instruction + clean_text(query)])
         return self.similar(vec, top_k, category, min_similarity)

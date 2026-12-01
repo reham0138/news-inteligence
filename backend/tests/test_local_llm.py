@@ -1,4 +1,4 @@
-"""The default LLM path: summary agent -> LocalChatClient -> an Ollama-style HTTP server (faked here)."""
+"""Test the default summary path against a local Ollama-compatible test server."""
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -17,14 +17,14 @@ class FakeOllama(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         FakeOllama.models_seen.append(body["model"])
-        if "tools" in body:  # the agent loop: first two tools together, then save
+        if "tools" in body:  # The agent requests tool calls before saving the summary.
             FakeOllama.loop_calls += 1
             names = ["classify_article", "write_summary"] if FakeOllama.loop_calls == 1 else ["save_summary"]
             msg = {"role": "assistant", "content": "", "tool_calls": [
                 {"id": f"c{i}", "type": "function",
                  "function": {"name": n, "arguments": json.dumps({"reason": "because", **({"length": "short"} if n == "write_summary" else {})})}}
                 for i, n in enumerate(names)]}
-        else:  # a structured "write the summary" call made inside a tool
+        else:  # Summary writing uses a structured JSON response.
             msg = {"role": "assistant", "content": json.dumps({"headline": "A headline", "summary": "A summary."})}
         out = json.dumps({"choices": [{"message": msg}], "usage": {"total_tokens": 10}}).encode()
         self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers()
@@ -59,7 +59,7 @@ def test_summarize_with_local_ollama_by_default(engine, ollama, monkeypatch):
 
 def test_unreachable_ollama_gives_502_not_a_crash(engine, monkeypatch):
     monkeypatch.delenv("LLM_PROVIDER", raising=False)
-    monkeypatch.setenv("LOCAL_LLM_URL", "http://127.0.0.1:9/v1")  # nothing listens here
+    monkeypatch.setenv("LOCAL_LLM_URL", "http://127.0.0.1:9/v1")  # Use a local port with no server.
     with TestClient(create_app(engine=engine)) as c:
         r = c.post("/api/v1/summarize", json={"text": ARTICLE})
     assert r.status_code == 502 and "Cannot reach the LLM server" in r.json()["detail"]

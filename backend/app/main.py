@@ -1,4 +1,4 @@
-"""FastAPI app"""
+"""FastAPI application and HTTP routes."""
 from __future__ import annotations
 
 import logging
@@ -26,7 +26,7 @@ def _provider() -> str:
 
 
 def make_llm_client(settings: Settings):
-    """LLM client for the summary agent (None = summaries disabled)."""
+    """Create the configured summary client, or return None when credentials are missing."""
     if _provider() == "huggingface":
         if not settings.hf_api_key:
             return None
@@ -47,7 +47,7 @@ def create_app(
     settings: Settings | None = None,
     llm_client=None,
 ) -> FastAPI:
-    """`engine` and `llm_client` can be injected (tests do this); otherwise built at start-up."""
+    """Build the API, with optional engine and client injection for tests."""
     settings = settings or get_settings()
 
     @asynccontextmanager
@@ -114,7 +114,7 @@ def create_app(
 
     @api.post("/analyze", response_model=schemas.AnalyzeResponse)
     def analyze(body: schemas.AnalyzeRequest, eng: Engine = Depends(get_engine)):
-        """Classify an article and find similar ones. One embedding pass for both."""
+        """Classify an article and retrieve similar stories with one embedding."""
         check_length(eng, body.text)
         preds, confident, vec = eng.classify(body.text, body.top_k_categories)
         similar = []
@@ -142,7 +142,7 @@ def create_app(
 
     @api.post("/summarize", response_model=schemas.SummarizeResponse)
     def summarize(body: schemas.SummarizeRequest, request: Request, eng: Engine = Depends(get_engine)):
-        """Run the summary agent. Takes ~10-40 s (several LLM calls), so show a spinner in the UI."""
+        """Run the summary agent and return its generated briefing."""
         client = request.app.state.llm_client
         if client is None:
             raise HTTPException(503, "Summarising is not configured. Check LLM_PROVIDER and the required provider credentials.")

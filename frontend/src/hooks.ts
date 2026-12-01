@@ -3,7 +3,7 @@ import { api, friendlyError, isAbort, type ErrorContext, type Meta } from "./api
 
 export interface Req<T> { status: "idle" | "loading" | "success" | "error"; data?: T; error?: string }
 
-/** One request at a time: starting a new run aborts the previous one; unmounting aborts too. */
+/** Abort the previous request when a new one starts or the component unmounts. */
 export function useRequest<T>(ctx: ErrorContext) {
   const [state, setState] = useState<Req<T>>({ status: "idle" });
   const ctl = useRef<AbortController | null>(null);
@@ -26,7 +26,7 @@ export function useRequest<T>(ctx: ErrorContext) {
 
 export type Conn = "checking" | "online" | "loading" | "offline";
 
-/** Polls /health (fast while not online, slow once online) and loads /meta when the API is up. */
+/** Track API readiness and load model metadata once the service is ready. */
 export function useBackend() {
   const [conn, setConn] = useState<Conn>("checking");
   const [meta, setMeta] = useState<Meta | null>(null);
@@ -45,7 +45,7 @@ export function useBackend() {
         } else setConn("loading");
       } catch (e) {
         if (isAbort(e)) return;
-        setConn("offline"); // includes "backend still loading the model": it doesn't accept connections yet
+        setConn("offline"); // Connection failures also occur while the model is loading.
       }
       timer = window.setTimeout(tick, next);
     };
@@ -55,14 +55,14 @@ export function useBackend() {
   return { conn, meta };
 }
 
-/** Light/dark: follows the system until the visitor picks one (then it is remembered). */
+/** Follow the system theme until the user selects one manually. */
 export function useTheme() {
   const read = () => (document.documentElement.dataset.theme === "dark" ? "dark" : "light");
   const [theme, setTheme] = useState<"light" | "dark">(read);
   useEffect(() => {
     const mq = matchMedia("(prefers-color-scheme: dark)");
     const onChange = (e: MediaQueryListEvent) => {
-      try { if (localStorage.getItem("theme")) return; } catch { /* ignore */ }
+      try { if (localStorage.getItem("theme")) return; } catch { /* Storage may be unavailable. */ }
       document.documentElement.dataset.theme = e.matches ? "dark" : "light";
       setTheme(read());
     };
@@ -72,7 +72,7 @@ export function useTheme() {
   const toggle = () => {
     const next = theme === "dark" ? "light" : "dark";
     document.documentElement.dataset.theme = next;
-    try { localStorage.setItem("theme", next); } catch { /* private mode */ }
+    try { localStorage.setItem("theme", next); } catch { /* Storage may be unavailable. */ }
     setTheme(next);
   };
   return { theme, toggle };
