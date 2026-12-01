@@ -164,6 +164,15 @@ ollama serve
 
 If Ollama is already running as a background service, the `ollama serve` command is not needed. Without a configured LLM provider, classification, retrieval, and corpus search remain available, but summarization does not.
 
+## Usage
+
+1. Open <http://127.0.0.1:5173> after starting both the backend and frontend.
+2. Paste an article of at least 20 words, then select **Classify article** to see its predicted category, probabilities, and related stories.
+3. Choose a summary length and select **Generate summary**. This feature requires Ollama or another configured LLM provider.
+4. Use **Explore the signal** to search the indexed corpus, optionally filtering results by category.
+
+The API can also be explored at <http://127.0.0.1:8000/docs>.
+
 ## Model artifacts
 
 The generated serving artifacts are excluded from Git. The backend requires all three files below in `backend/artifacts/`:
@@ -265,6 +274,13 @@ These tests verify application behavior and API contracts. They do not measure r
 - The corpus is local and static; the application does not ingest live news.
 - LLM-generated summaries can omit context or introduce errors. Verify names, numbers, dates, attribution, and claims against the source.
 - The BGE model is comparatively large; its first download and load may take time and require sufficient memory.
+
+## Future improvements
+
+- Add a scheduled news-ingestion pipeline with source links and publication timestamps.
+- Track dataset and model versions to make retraining and evaluation easier to reproduce.
+- Evaluate multilingual encoders and expand the category taxonomy beyond English-language news.
+- Add deployment guidance, monitoring, and rate limits for a hosted environment.
 
 ## License
 
